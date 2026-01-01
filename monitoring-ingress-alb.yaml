@@ -1,0 +1,251 @@
+# Ingress Configuration para Prometheus e Grafana (AWS ALB)
+# Este arquivo configura o Ingress para expor Prometheus e Grafana via AWS Application Load Balancer
+# 
+# Pré-requisitos:
+# 1. AWS Load Balancer Controller instalado (execute: ./inst-aws-alb-controller.sh)
+# 2. Prometheus e Grafana instalados (execute: ./inst-prometheus-grafana.sh)
+# 3. Subnets com tags corretas (kubernetes.io/role/internal-elb ou kubernetes.io/role/elb)
+#
+# Uso:
+# 1. Aplicar: kubectl apply -f monitoring-ingress-alb.yaml
+
+---
+# Service para Prometheus
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus-service
+  namespace: monitoring
+  labels:
+    app: prometheus
+spec:
+  selector:
+    app.kubernetes.io/name: prometheus
+    prometheus: kube-prometheus-stack-kube-prom-prometheus
+  ports:
+    - name: http
+      port: 9090
+      targetPort: 9090
+  type: ClusterIP
+
+---
+# Service para Grafana
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana-service
+  namespace: monitoring
+  labels:
+    app: grafana
+spec:
+  selector:
+    app.kubernetes.io/name: grafana
+  ports:
+    - name: http
+      port: 80
+      targetPort: 3000
+  type: ClusterIP
+
+---
+# Service para Alertmanager
+apiVersion: v1
+kind: Service
+metadata:
+  name: alertmanager-service
+  namespace: monitoring
+  labels:
+    app: alertmanager
+spec:
+  selector:
+    app.kubernetes.io/name: alertmanager
+    alertmanager: kube-prometheus-stack-kube-prom-alertmanager
+  ports:
+    - name: http
+      port: 9093
+      targetPort: 9093
+  type: ClusterIP
+
+---
+# Ingress para Prometheus
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: prometheus-ingress
+  namespace: monitoring
+  annotations:
+    # Configurações do ALB
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
+    
+    # Agrupar com outros ingress de monitoramento (mesmo ALB)
+    alb.ingress.kubernetes.io/group.name: monitoring
+    alb.ingress.kubernetes.io/group.order: "1"
+    
+    # Health check para Prometheus
+    alb.ingress.kubernetes.io/healthcheck-path: /-/healthy
+    alb.ingress.kubernetes.io/healthcheck-protocol: HTTP
+    alb.ingress.kubernetes.io/healthcheck-interval-seconds: "30"
+    alb.ingress.kubernetes.io/healthcheck-timeout-seconds: "5"
+    alb.ingress.kubernetes.io/healthy-threshold-count: "2"
+    alb.ingress.kubernetes.io/unhealthy-threshold-count: "3"
+    
+    # Tags para recursos AWS (deve ser consistente para todos os Ingress no mesmo grupo)
+    alb.ingress.kubernetes.io/tags: Environment=production,Application=Monitoring
+    
+    # Descomentar para HTTPS (requer certificado SSL no ACM)
+    # alb.ingress.kubernetes.io/certificate-arn: arn:aws:acm:region:account:certificate/cert-id
+    # alb.ingress.kubernetes.io/ssl-redirect: '443'
+    # alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+spec:
+  ingressClassName: alb
+  rules:
+    - host: prometheus.dvdsilvatech.com.br
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: kube-prometheus-stack-prometheus
+                port:
+                  number: 9090
+
+---
+# Ingress para Grafana
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: grafana-ingress
+  namespace: monitoring
+  annotations:
+    # Configurações do ALB
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
+    
+    # Agrupar com outros ingress de monitoramento (mesmo ALB)
+    alb.ingress.kubernetes.io/group.name: monitoring
+    alb.ingress.kubernetes.io/group.order: "2"
+    
+    # Health check para Grafana
+    alb.ingress.kubernetes.io/healthcheck-path: /api/health
+    alb.ingress.kubernetes.io/healthcheck-protocol: HTTP
+    alb.ingress.kubernetes.io/healthcheck-interval-seconds: "30"
+    alb.ingress.kubernetes.io/healthcheck-timeout-seconds: "5"
+    alb.ingress.kubernetes.io/healthy-threshold-count: "2"
+    alb.ingress.kubernetes.io/unhealthy-threshold-count: "3"
+    
+    # Tags para recursos AWS (deve ser consistente para todos os Ingress no mesmo grupo)
+    alb.ingress.kubernetes.io/tags: Environment=production,Application=Monitoring
+    
+    # Descomentar para HTTPS (requer certificado SSL no ACM)
+    # alb.ingress.kubernetes.io/certificate-arn: arn:aws:acm:region:account:certificate/cert-id
+    # alb.ingress.kubernetes.io/ssl-redirect: '443'
+    # alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+spec:
+  ingressClassName: alb
+  rules:
+    - host: grafana.dvdsilvatech.com.br
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: kube-prometheus-stack-grafana
+                port:
+                  number: 80
+
+---
+# Ingress para Alertmanager (opcional)
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: alertmanager-ingress
+  namespace: monitoring
+  annotations:
+    # Configurações do ALB
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
+    
+    # Agrupar com outros ingress de monitoramento (mesmo ALB)
+    alb.ingress.kubernetes.io/group.name: monitoring
+    alb.ingress.kubernetes.io/group.order: "3"
+    
+    # Health check para Alertmanager
+    alb.ingress.kubernetes.io/healthcheck-path: /-/healthy
+    alb.ingress.kubernetes.io/healthcheck-protocol: HTTP
+    alb.ingress.kubernetes.io/healthcheck-interval-seconds: "30"
+    alb.ingress.kubernetes.io/healthcheck-timeout-seconds: "5"
+    alb.ingress.kubernetes.io/healthy-threshold-count: "2"
+    alb.ingress.kubernetes.io/unhealthy-threshold-count: "3"
+    
+    # Tags para recursos AWS (deve ser consistente para todos os Ingress no mesmo grupo)
+    alb.ingress.kubernetes.io/tags: Environment=production,Application=Monitoring
+    
+    # Descomentar para HTTPS (requer certificado SSL no ACM)
+    # alb.ingress.kubernetes.io/certificate-arn: arn:aws:acm:region:account:certificate/cert-id
+    # alb.ingress.kubernetes.io/ssl-redirect: '443'
+    # alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+spec:
+  ingressClassName: alb
+  rules:
+    - host: alertmanager.dvdsilvatech.com.br
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: kube-prometheus-stack-alertmanager
+                port:
+                  number: 9093
+
+---
+# Ingress para HostIP App
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: hostip-app-ingress
+  namespace: default
+  annotations:
+    # Configurações do ALB
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
+    
+    # Agrupar com outros ingress (mesmo ALB) ou usar grupo separado
+    alb.ingress.kubernetes.io/group.name: monitoring
+    alb.ingress.kubernetes.io/group.order: "4"
+    
+    # Health check para a aplicação
+    alb.ingress.kubernetes.io/healthcheck-path: /
+    alb.ingress.kubernetes.io/healthcheck-protocol: HTTP
+    alb.ingress.kubernetes.io/healthcheck-interval-seconds: "30"
+    alb.ingress.kubernetes.io/healthcheck-timeout-seconds: "5"
+    alb.ingress.kubernetes.io/healthy-threshold-count: "2"
+    alb.ingress.kubernetes.io/unhealthy-threshold-count: "3"
+    
+    # Tags para recursos AWS (deve ser consistente para todos os Ingress no mesmo grupo)
+    alb.ingress.kubernetes.io/tags: Environment=production,Application=Monitoring
+    
+    # Descomentar para HTTPS (requer certificado SSL no ACM)
+    # alb.ingress.kubernetes.io/certificate-arn: arn:aws:acm:region:account:certificate/cert-id
+    # alb.ingress.kubernetes.io/ssl-redirect: '443'
+    # alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+spec:
+  ingressClassName: alb
+  rules:
+    - host: app.dvdsilvatech.com.br
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: hostip-svc
+                port:
+                  number: 80
+                

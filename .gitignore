@@ -1,0 +1,238 @@
+# ============================================
+# Python
+# ============================================
+# Virtual environments
+venv/
+env/
+ENV/
+.venv/
+.ENV/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Distribution / packaging
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+pip-wheel-metadata/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# PyInstaller
+*.manifest
+*.spec
+
+# Unit test / coverage reports
+htmlcov/
+.tox/
+.nox/
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+*.py,cover
+.hypothesis/
+.pytest_cache/
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# pyenv
+.python-version
+
+# ============================================
+# AWS / Cloud
+# ============================================
+# AWS credentials (NUNCA commitar!)
+.aws/
+*.pem
+*.key
+*.p12
+*.crt
+*.cer
+*.der
+
+# AWS CLI
+.awscli/
+
+# Terraform (se usar)
+.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.lock.hcl
+
+# ============================================
+# Kubernetes
+# ============================================
+# Kubeconfig local
+kubeconfig
+kubeconfig.*
+*.kubeconfig
+
+# Helm
+.helm/
+
+# ============================================
+# Scripts e Arquivos Temporários
+# ============================================
+# Arquivos temporários gerados pelos scripts
+*.tmp
+*.bak
+*.swp
+*.swo
+*~
+
+# Arquivos de backup
+*.backup
+*.old
+
+# Arquivos copiados (backups locais)
+* copy.*
+* copy.sh
+* copy.yaml
+* copy.yml
+
+# Logs de scripts
+*.log
+
+# ============================================
+# Docker
+# ============================================
+# Docker build context (se houver)
+.dockerignore
+
+# ============================================
+# IDEs e Editores
+# ============================================
+# VSCode
+.vscode/
+*.code-workspace
+
+# PyCharm
+.idea/
+*.iml
+*.iws
+*.ipr
+
+# Sublime Text
+*.sublime-project
+*.sublime-workspace
+
+# Vim
+[._]*.s[a-v][a-z]
+[._]*.sw[a-p]
+[._]s[a-rt-v][a-z]
+[._]ss[a-gi-z]
+[._]sw[a-p]
+
+# Emacs
+*~
+\#*\#
+/.emacs.desktop
+/.emacs.desktop.lock
+*.elc
+auto-save-list
+tramp
+.\#*
+
+# ============================================
+# Sistema Operacional
+# ============================================
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+Icon
+._*
+.Spotlight-V100
+.Trashes
+
+# Thumbnails
+.Thumbs.db
+
+# Linux
+*~
+.directory
+.Trash-*
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+*.cab
+*.msi
+*.msix
+*.msm
+*.msp
+*.lnk
+
+# ============================================
+# Arquivos Específicos do Projeto
+# ============================================
+# Arquivos de configuração local (se houver)
+config.local.yaml
+config.local.yml
+.env
+.env.local
+.env.*.local
+
+# Arquivos gerados pelos scripts de instalação
+# (mantenha os templates, ignore os gerados se necessário)
+# prometheus-grafana-values.yaml  # Manter - é um template
+# iam-policies/*.json  # Manter - são templates
+
+# Arquivos de teste local
+test-*.yaml
+test-*.yml
+local-*.yaml
+local-*.yml
+
+# ============================================
+# Outros
+# ============================================
+# Arquivos de lock
+package-lock.json  # Se usar npm
+yarn.lock  # Se usar yarn
+Pipfile.lock  # Se usar pipenv
+
+# Arquivos de senha/token
+secrets.yaml
+secrets.yml
+*.secret
+*.token
+
+# Arquivos de dump
+*.dump
+*.sql
+
+# Arquivos comprimidos temporários
+*.zip
+*.tar.gz
+*.tgz
+*.rar
+
+# Arquivos de documentação gerados
+docs/_build/
+site/
+
+

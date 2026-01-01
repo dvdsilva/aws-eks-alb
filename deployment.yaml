@@ -1,0 +1,27 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hostip-app
+  namespace: default
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: hostip-app
+  template:
+    metadata:
+      labels:
+        app: hostip-app
+    spec:
+      containers:
+        - name: hostip-app
+          image: 336578185725.dkr.ecr.us-east-1.amazonaws.com/echo-flask:v3
+          ports:
+            - containerPort: 8080
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "200m"
+              memory: "128Mi"

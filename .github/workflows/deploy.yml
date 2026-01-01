@@ -1,0 +1,140 @@
+name: Deploy to AWS EKS
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+    inputs:
+      aws_region:
+        description: 'AWS Region'
+        required: true
+        default: 'us-east-1'
+        type: choice
+        options:
+          - us-east-1
+          - us-east-2
+          - us-west-1
+          - us-west-2
+
+env:
+  AWS_REGION: ${{ github.event.inputs.aws_region || 'us-east-1' }}
+  CLUSTER_NAME: eks-demo-cluster
+  ECR_REPOSITORY: echo-flask
+  IMAGE_TAG: ${{ github.sha }}
+
+jobs:
+  build-and-deploy:
+    name: Build and Deploy
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Get ECR Account ID
+        id: ecr-account
+        run: |
+          ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+          echo "account_id=$ACCOUNT_ID" >> $GITHUB_OUTPUT
+          echo "ECR Registry: $ACCOUNT_ID.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com"
+
+      - name: Build Docker image
+        run: |
+          docker build -t ${{ steps.ecr-account.outputs.account_id }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.ECR_REPOSITORY }}:${{ env.IMAGE_TAG }} .
+          docker tag ${{ steps.ecr-account.outputs.account_id }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.ECR_REPOSITORY }}:${{ env.IMAGE_TAG }} \
+            ${{ steps.ecr-account.outputs.account_id }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.ECR_REPOSITORY }}:latest
+
+      - name: Push Docker image to ECR
+        run: |
+          docker push ${{ steps.ecr-account.outputs.account_id }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.ECR_REPOSITORY }}:${{ env.IMAGE_TAG }}
+          docker push ${{ steps.ecr-account.outputs.account_id }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.ECR_REPOSITORY }}:latest
+
+      - name: Configure kubectl
+        run: |
+          aws eks update-kubeconfig --name ${{ env.CLUSTER_NAME }} --region ${{ env.AWS_REGION }}
+          kubectl version --client
+
+      - name: Install dependencies
+        run: |
+          # Instalar kubectl (se não estiver disponível)
+          curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+          sudo install -o root -g root -m 0755 kubectl /usr/local/bin/kubectl
+          kubectl version --client
+          
+          # Instalar Helm
+          curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+          helm version
+
+      - name: Apply subnet tags
+        run: |
+          chmod +x ./apply-subnet-tags.sh
+          # O script tem prompt interativo, então usamos yes para confirmar automaticamente
+          # Usamos timeout para evitar que o workflow trave se houver algum problema
+          echo "s" | timeout 60 ./apply-subnet-tags.sh ${{ env.AWS_REGION }} || {
+            echo "⚠️ Subnet tags script retornou erro (pode ser que as tags já estejam aplicadas)"
+            exit 0  # Não falhar o workflow se as tags já estiverem aplicadas
+          }
+
+      - name: Install AWS Load Balancer Controller
+        run: |
+          chmod +x ./inst-aws-alb-controller.sh
+          ./inst-aws-alb-controller.sh ${{ env.AWS_REGION }}
+
+      - name: Install EBS CSI Driver
+        run: |
+          chmod +x ./inst-ebs-csi-driver.sh
+          ./inst-ebs-csi-driver.sh ${{ env.AWS_REGION }}
+
+      - name: Install Prometheus and Grafana
+        run: |
+          chmod +x ./inst-prometheus-grafana.sh
+          ./inst-prometheus-grafana.sh ${{ env.AWS_REGION }}
+
+      - name: Update deployment with new image
+        run: |
+          # Atualizar a imagem no deployment.yaml
+          sed -i "s|image:.*|image: ${{ steps.ecr-account.outputs.account_id }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.ECR_REPOSITORY }}:${{ env.IMAGE_TAG }}|" deployment.yaml
+          cat deployment.yaml
+
+      - name: Apply Kubernetes manifests
+        run: |
+          kubectl apply -f deployment.yaml
+          kubectl apply -f service.yaml
+          
+      - name: Verify deployment
+        run: |
+          echo "Verificando deployment..."
+          kubectl rollout status deployment/hostip-app -n default --timeout=5m
+          kubectl get pods -n default -l app=hostip-app
+          kubectl get svc -n default hostip-svc
+
+      - name: Deployment summary
+        run: |
+          echo "## Deployment Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "✅ **Build and Deploy Completed Successfully**" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**Image:** \`${{ steps.ecr-account.outputs.account_id }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.ECR_REPOSITORY }}:${{ env.IMAGE_TAG }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**Cluster:** \`${{ env.CLUSTER_NAME }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "**Region:** \`${{ env.AWS_REGION }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**Services Installed:**" >> $GITHUB_STEP_SUMMARY
+          echo "- AWS Load Balancer Controller" >> $GITHUB_STEP_SUMMARY
+          echo "- EBS CSI Driver" >> $GITHUB_STEP_SUMMARY
+          echo "- Prometheus & Grafana" >> $GITHUB_STEP_SUMMARY
+          echo "- Application Deployment" >> $GITHUB_STEP_SUMMARY
+
